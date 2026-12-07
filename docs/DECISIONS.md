@@ -3,6 +3,25 @@
 What was decided, why, and what it replaced. Anything that reverses an earlier decision says so here
 first, with the evidence. A change that flips a decision without an entry here should not merge.
 
+## 2026-12-07 (later) · Slip legs wait too; long shots off the record; the model is frozen to 28 Dec
+
+- **Decided:**
+  - No slip leg (multipliers and the parlay of the day) whose price is longer than the first one seen
+    (picks.js boardLeg, model 2026.12.8). Legs never carried their first price, so the drift check
+    the singles had never applied to them. Board slip legs from 5 Nov to 7 Dec with a first price in
+    the saved price history: lengthened ones CLV -1.28% (n 76), the rest +1.2% (n 97). Unchanged legs
+    stay in: unlike the singles, they did not lose to the close (small sample, n 44).
+  - Slips of 10x and more are built on the pages, labelled long shots with their expected loss, but
+    no longer recorded as picks. By their own market chances the recorded ones (33 per target, 5 Nov to
+    7 Dec) expected to lose 11% of the stake at 10x, 14% at 20x, 21% at 100x and 30% at 1000x, against
+    about 8% at 2x to 5x; they landed 3 of 132. Their records stay on Results.
+  - The model is frozen until 28 Dec 2026: no change to how picks are chosen, priced or recorded,
+    bug fixes aside. Eighteen versions in two months left no version with enough results to judge.
+    It is judged on the closing line (beat the close more often than not, CLV above zero) before
+    results, which take months to separate skill from luck.
+- **Not done:** cutting 3x (7 of 32 won, -32%: inside the noise for its 30% chance) or requiring
+  every leg at a fair price or better (tried 27 Oct to 5 Nov: too few slips were possible).
+
 ## 2026-12-07 · Picks wait for the market; sharp reads go where picks are made
 
 - **Decided:**
