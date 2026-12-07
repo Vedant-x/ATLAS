@@ -26,7 +26,7 @@ import { encode as encodeResults, decode as decodeResults, merge as mergeResults
 import { rate as rateResults, annotate as annotateRatings, sportTrusted } from '../js/ratings.js';
 import { GEOCODE, FORECAST, OUTDOOR, placeKey, geoFrom, atKickoff } from '../js/weather.js';
 import { DF_GOALIES, nextData, goalieGames, applyGoalies } from '../js/goalies.js';
-import { ODDS_API, matchOdds, overlayOdds, MAJOR_KEYS, sportOfKey, pairEvents, fixtureFromApi } from '../js/oddsapi.js';
+import { ODDS_API, matchOdds, overlayOdds, sharpDue, sportOfKey, pairEvents, fixtureFromApi } from '../js/oddsapi.js';
 import { carryOpen, DRIFT } from '../js/movement.js';
 import { breaker, carryStatus } from '../js/breaker.js';
 import { valueBets, bestBets, nearBest, nearValue, VALUE } from '../js/track.js';
@@ -462,12 +462,13 @@ try {
 //     (kept in data/odds-extra.json, each refreshed every 6 hours) tie every key to the matches here it
 //     covers, and add the matches in the next 3 days the bookmakers list that no feed here does
 //     (catalog: "Other competitions"), so nothing they offer is missing from the board.
-//  2. A key is due for odds when (a) it is one of the most-bet leagues (MAJOR_KEYS) with a match in
-//     the next 36 hours and its odds are 3+ hours old (Stake's price is judged against it, and a line
-//     hours behind the market makes a moved price look like value): the sharp market (Pinnacle) and the typical
-//     price across books on top of ESPN's one-book price; or (b) it has matches in the next 3 days no
-//     other source prices and its odds are older than ODDS_HOURS (default 12). Majors first, then the
-//     most unpriced matches; credits spent at an even pace to the end of the month.
+//  2. A key is due for odds when (a) it has matches about to be picked (oddsapi.js sharpDue: next 12
+//     hours, priced by another feed, an outcome the board could take, no sharp line read in 3 hours):
+//     the sharp market (Pinnacle) and the typical price across books on top of the feed's one-book
+//     price, so the pick is judged against a fresh fair price; or (b) it has matches in the next 3
+//     days no other source prices and its odds are older than ODDS_HOURS (default 12). The keys with
+//     the most matches about to be picked first, then the most unpriced matches; credits spent at an
+//     even pace to the end of the month.
 //  3. Odds already held merge (free): a match no other source prices takes the best price across
 //     bookmakers and the consensus fair chance; a priced one keeps its price and gains the sharp
 //     fair chance, the typical price and the best one (oddsapi.js overlayOdds).
@@ -525,12 +526,11 @@ if (process.env.ODDS_API_KEY) {
     const cap = capEnv != null && capEnv !== '' && Number.isFinite(Number(capEnv)) ? Number(capEnv) : Infinity;
     const gap = per * (monthEnd - Date.now()) / Math.max(1, remaining);
     const allowance = Math.min(cap, !Number.isFinite(remaining) ? 1 : remaining < per ? 0 : Math.min(6, Math.floor((Date.now() - (cache.spentAt || 0)) / gap)));
-    // Majors: matches in the next 12 hours with a price from another feed and no fresh sharp line. The
-    // month's credits allow about 16 reads a day; spent on leagues 12-36 h out (as until 8 Nov 2026)
-    // the line was 12-20 h old by kick-off and the board fell back to one bookmaker's price.
-    const soon = (k) => (byKey[k] || []).filter((e) => e.start < Date.now() + 12 * 36e5 && e.markets?.length && e.oddsSource !== 'the-odds-api');
-    const majors = active.filter((k) => MAJOR_KEYS.includes(k)).map((k) => ({ k, n: soon(k).length, major: true, first: Math.min(...soon(k).map((e) => e.start)), at: cache.at?.[k] || 0 }))
-      .filter((x) => x.n > 0 && !(x.at > Date.now() - 3 * 36e5)).sort((x, y) => x.first - y.first);
+    // Sharp reads (oddsapi.js sharpDue): the keys with the most matches about to be picked (next 12
+    // hours, priced by another feed, an outcome the board could take, no fresh sharp line), any league.
+    // The month's credits allow about 16 reads a day; spent on leagues 12-36 h out (as until 8 Nov
+    // 2026) the line was 12-20 h old by kick-off and the board fell back to one bookmaker's price.
+    const majors = sharpDue(byKey, { at: cache.at || {}, active });
     const wanted = active.map((k) => ({ k, n: need(k), at: cache.at?.[k] || 0 })).filter((x) => x.n > 0);
     const due = [...majors, ...wanted.filter((x) => !majors.some((m) => m.k === x.k) && !(x.at > Date.now() - maxAgeH * 36e5)).sort((x, y) => y.n - x.n || x.at - y.at)].slice(0, allowance);
     const sports = { ...(cache.sports || {}) }, at = { ...(cache.at || {}) };
@@ -555,7 +555,7 @@ if (process.env.ODDS_API_KEY) {
     const added = Object.values(addedBy).reduce((x, y) => x + y, 0);
     log(`Odds API: ${active.length} sports in season; ${listed} fixture lists read (free), ${Object.keys(lists).length} held; ${added} matches added that no feed here lists`);
     if (added) log(`  added: ${Object.entries(addedBy).sort((x, y) => y[1] - x[1]).map(([t, n]) => `${t} ${n}`).join(' · ')}`);
-    log(`  majors due for the sharp line (next 36h): ${majors.map((x) => `${x.k} ${x.n}`).join(' · ') || 'none'}`);
+    log(`  due for the sharp line (matches about to be picked, next 12h): ${majors.map((x) => `${x.k} ${x.n}`).join(' · ') || 'none'}`);
     log(`  need odds (no other price, next 3 days): ${wanted.sort((x, y) => y.n - x.n).map((x) => `${x.k} ${x.n}`).join(' · ') || 'none'}`);
     log(`  fetched ${due.map((x) => x.k).join(', ') || 'nothing'} (allowance ${allowance}, one fetch per ${Number.isFinite(gap) ? Math.round(gap / 6e4) : '?'} min, ${per} credit(s) each) [${markets} @ ${regions}]; credits used ${used}, remaining ${credits ?? '?'}; ${Object.keys(sports).length} sports held`);
     log(`  priced ${priced} matches: ${Object.entries(bySport).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none'}; sharp line added to ${sharp} matches priced by another feed`);

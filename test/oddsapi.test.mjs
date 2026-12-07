@@ -198,3 +198,26 @@ test('sharp overlay: the feed keeps its own price; each outcome gains the sharp 
   assert.equal(overlayOdds([older], [ancient]), 0);
   assert.equal(older.markets[0].outcomes[0].oldCons, undefined, 'over 24 h: nothing kept');
 });
+
+test('sharp reads go where a pick is about to be made', async () => {
+  const { sharpDue, pickable } = await import('../js/oddsapi.js');
+  const H = 36e5, now = Date.now();
+  const m = (id, start, h, a, extra = {}) => ({ id, start, live: false, markets: [{ name: 'Winner', outcomes: [{ name: 'H', odds: h }, { name: 'A', odds: a }] }], ...extra });
+  // 1.60 / 2.40: the favourite's own chance is 60%, in the board's range. 1.05 / 12: too short to pick.
+  assert.ok(pickable(m('x', 0, 1.6, 2.4)));
+  assert.ok(!pickable(m('x', 0, 1.05, 12)));
+  assert.ok(!pickable({ markets: [{ name: 'Player Points', outcomes: [{ name: 'O', odds: 1.6 }, { name: 'U', odds: 2.4 }] }] }), 'never for a player prop');
+  const byKey = {
+    icehockey_liiga: [m('a', now + 3 * H, 1.6, 2.4), m('b', now + 4 * H, 1.7, 2.2), m('c', now + 5 * H, 1.5, 2.6)],
+    soccer_epl: [m('d', now + 2 * H, 1.6, 2.4), m('e', now + 2 * H, 1.04, 15)],
+    basketball_nba: [m('f', now + 1 * H, 1.6, 2.4, { sharpAt: now - H })],
+    soccer_spain_la_liga: [m('g', now + 20 * H, 1.6, 2.4)],
+    soccer_italy_serie_a: [m('h', now + 2 * H, 1.6, 2.4)],
+    soccer_france_ligue_one: [m('i', now + 2 * H, 1.6, 2.4, { oddsSource: 'the-odds-api' })],
+  };
+  const due = sharpDue(byKey, { now, at: { soccer_italy_serie_a: now - H } });
+  // Liiga has three matches about to be picked; the EPL one (its 1.04 favourite is no pick); the NBA
+  // match has a fresh sharp line; La Liga's is 20 h out; Serie A was read an hour ago; Ligue 1's
+  // match is priced by this feed already.
+  assert.deepEqual(due.map((x) => `${x.k} ${x.n}`), ['icehockey_liiga 3', 'soccer_epl 1']);
+});

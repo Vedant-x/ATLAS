@@ -208,13 +208,41 @@ export function overlayOdds(events, oddsEvents, { now = Date.now(), window = 6 *
   return n;
 }
 
-// The leagues most people bet on: their odds are fetched for the sharp market on top of the feed's
-// own price (overlayOdds), refreshed when 3 hours old while they have a match in the next 12 hours
-// (paced with the month's credits, the soonest kick-offs first).
+// The leagues most people bet on: where two keys have as many matches about to be picked (sharpDue),
+// these get the sharp read first.
 export const MAJOR_KEYS = ['basketball_nba', 'soccer_epl', 'soccer_uefa_champs_league', 'soccer_spain_la_liga', 'soccer_italy_serie_a', 'soccer_germany_bundesliga',
   'soccer_france_ligue_one', 'americanfootball_nfl', 'icehockey_nhl', 'soccer_uefa_europa_league', 'basketball_euroleague', 'americanfootball_ncaaf', 'baseball_mlb', 'mma_mixed_martial_arts',
   // Stake's prices are read on these too (oddspapi.js STAKE_LEAGUES): the sharp line to judge them by.
   'soccer_efl_champ', 'soccer_netherlands_eredivisie', 'soccer_portugal_primeira_liga', 'soccer_turkey_super_league'];
+
+// A match a sharp line could turn into a pick: some outcome in a main market (not a player prop) is
+// one the board takes, its price's own margin-free chance at least `min` at odds minOdds to maxOdds.
+// The board's own range (track.js BOARD: 52%+, 1.30-2.20) and Best bets' (55%+, 1.20-2.50) both fit.
+export function pickable(e, { min = 0.52, minOdds = 1.2, maxOdds = 2.5 } = {}) {
+  return (e.markets || []).some((m) => {
+    if (/^Player /.test(m.name || '')) return false;
+    const os = (m.outcomes || []).filter((o) => o.odds > 1);
+    if (os.length < 2) return false;
+    const book = os.reduce((a, o) => a + 1 / o.odds, 0);
+    return os.some((o) => o.odds >= minOdds && o.odds <= maxOdds && 1 / o.odds / book >= min);
+  });
+}
+// Which sport keys to spend a sharp read on (1 credit each), best first. A picked price is judged
+// against the sharp line only while that line is fresh (track.js FRESH), so a read is worth a credit
+// where it lands on matches about to be picked: priced by another feed, starting in 30 minutes to 12
+// hours, with an outcome the board could take (pickable) and no sharp line read in the last 3 hours
+// (football-data's Pinnacle counts). Until 7 Dec 2026 the reads went to the major leagues with any
+// priced match soonest first, whatever was on it: 38 of 292 priced matches had a sharp line, and Best
+// bets (which needs one) was empty most builds. Keys with the most such matches first, then the major
+// leagues, then the soonest kick-off; a key read in the last 3 hours waits.
+export function sharpDue(byKey, { now = Date.now(), at = {}, active = Object.keys(byKey) } = {}) {
+  return active.map((k) => {
+    const list = (byKey[k] || []).filter((e) => !e.live && e.start > now + 30 * 6e4 && e.start < now + 12 * 36e5 && e.markets?.length
+      && e.oddsSource !== 'the-odds-api' && !(e.sharpAt > now - 3 * 36e5) && pickable(e));
+    return { k, n: list.length, major: MAJOR_KEYS.includes(k), first: list.length ? Math.min(...list.map((e) => e.start)) : Infinity, at: at[k] || 0 };
+  }).filter((x) => x.n > 0 && !(x.at > now - 3 * 36e5))
+    .sort((x, y) => y.n - x.n || Number(y.major) - Number(x.major) || x.first - y.first);
+}
 
 // ---------- Fixtures from the bookmakers' own lists ----------
 // The API's event list for a sport key (GET /sports/{key}/events) costs no credits and has no odds:

@@ -10,6 +10,9 @@ what changed, week by week. Reasons and reversals are in [docs/DECISIONS.md](doc
   taken after the price came in beat the close 40% of the time and lost to it 30%. Those taken at
   first sight did 22% / 43%, and those taken at a longer price 35% / 42%. Fewer picks (about 15 a day
   instead of 37). The match card says how far the price has come in.
+- **Sharp lines where the picks are:** The Odds API's monthly credits now buy the sharp (Pinnacle) line
+  for the leagues with the most matches about to be picked in the next 12 hours, any league, not a
+  fixed list of majors. In the two weeks before, 7 of 483 picks had one.
 
 ## Week of 17 November 2026
 
