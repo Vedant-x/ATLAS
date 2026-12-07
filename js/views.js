@@ -628,7 +628,8 @@ export function miniPick(b) {
     Number.isFinite(b.modelProbability ?? b.p) && `ATLAS chance ${pc(b.modelProbability ?? b.p, 0)}: return ${signPct(b.modelEV ?? b.p * b.odds - 1)} at this price`,
     b.book && `Price at ${b.book}${b.quoteAt ? ` (read ${ago(b.quoteAt)})` : ''}`, !b.atStake && b.stake > 1 && `Stake ${odd(b.stake)}${Number.isFinite(b.p) ? ` (${signPct(b.stake * b.p - 1)} against fair)` : ''}${b.event.stakeAt ? ` · read ${ago(b.event.stakeAt)}` : ''}`,
     b.oldSharp != null && `Sharp line ${b.event.oldSharpAt ? ago(b.event.oldSharpAt) : 'over 12 h old'}: fair ${odd(1 / b.oldSharp)} (checked, too old to rely on)`, b.best > b.odds && `Better price ${odd(b.best)} at ${b.bestBook}`,
-    ref && `Lowest price that still qualifies: ${odd(1 / b.referenceProbability)}`, 'Chance range for one match: not shown (no validated method yet)', rec.settlementRules].filter(Boolean).join('\n');
+    b.open > b.odds && `Price in since first seen: ${odd(b.open)} → ${odd(b.odds)} (the market moving its way)`,
+    ref && `Lowest price that still qualifies:${odd(1 / b.referenceProbability)}`, 'Chance range for one match: not shown (no validated method yet)', rec.settlementRules].filter(Boolean).join('\n');
   return `<div class="mini reveal" data-rec="${esc(rec.recommendationId)}" data-tip="${esc(tip)}"><span class="mini-ico">${s.icon}</span>
     <a class="mini-main" href="#/match/${esc(b.event.id)}"><b>${esc(b.pick)}</b><small>${esc(b.event.home)} v ${esc(b.event.away)} · ${b.event.live ? '<span class="live">LIVE</span>' : esc(fmtTime(b.event.start, tzZone(), 'short'))}${b.anyPrice ? ' · <span class="any-price" data-tip="The likeliest result whatever its price: not at or near fair, not saved to the record">any price</span>' : ''}</small></a>
     <div class="mini-nums"><b data-tip="${ref && b.p === b.referenceProbability ? "The market's chance (the bookmakers' cut taken out)" : 'ATLAS chance'}">${pc(b.p, 0)}</b><small>chance</small></div>

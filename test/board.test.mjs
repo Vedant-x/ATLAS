@@ -12,7 +12,7 @@ const now = Date.now();
 // Pinnacle's fair chance `cons` for the home side; the best price `odds`.
 const ev = (id, odds, cons, extra = {}) => ({ id, compId: id, sport: 'football', leaguePath: 'soccer/eng.1', league: 'EPL', home: `H${id}`, away: `A${id}`, start: now + 3 * H, live: false,
   sharpAt: now - H, fetchedAt: now - 6e4, stakeAt: now - H,
-  markets: [{ name: 'Winner', consensusFrom: 'Pinnacle', outcomes: [{ name: `H${id}`, odds, cons, ...(extra.stake ? { stake: extra.stake } : {}) }, { name: `A${id}`, odds: 1 / (1 - cons) * 0.97, cons: 1 - cons }] }], ...extra });
+  markets: [{ name: 'Winner', consensusFrom: 'Pinnacle', outcomes: [{ name: `H${id}`, odds, open: odds * 1.02, cons, ...(extra.stake ? { stake: extra.stake } : {}) }, { name: `A${id}`, odds: 1 / (1 - cons) * 0.97, cons: 1 - cons }] }], ...extra });
 
 test('board legs: within 3% of fair, the market\'s chance, Stake first', () => {
   const legOf = (e) => allLegs([e]).find((l) => l.pick === `H${e.id}`);
@@ -36,7 +36,7 @@ test('board legs: within 3% of fair, the market\'s chance, Stake first', () => {
 test('an old sharp line (12-24 h) is a second check on one-book picks and legs, not the reference', () => {
   // DraftKings 1.52 / 2.6 (4.3% margin) passes alone; Pinnacle's day-old line rates X at 62%.
   const e = (oldCons) => ({ id: `o${oldCons}`, compId: '9', sport: 'football', leaguePath: 'soccer/esp.1', league: 'LALIGA', home: 'X', away: 'Y', start: now + 3 * H, fetchedAt: now - 6e4, priceAt: now - 6e4, oldSharpAt: now - 15 * H,
-    markets: [{ name: 'Winner', outcomes: [{ name: 'X', odds: 1.52, ...(oldCons ? { oldCons } : {}) }, { name: 'Y', odds: 2.6 }] }] });
+    markets: [{ name: 'Winner', outcomes: [{ name: 'X', odds: 1.52, open: 1.55, ...(oldCons ? { oldCons } : {}) }, { name: 'Y', odds: 2.6 }] }] });
   const leg = (ev) => allLegs([ev]).find((l) => l.pick === 'X');
   // 1.52 x 0.62 = 0.94: 6% under the old line's fair odds, outside the 5% band. Out, as a pick and as a leg.
   assert.equal(shortlist([e(0.62)], { now }).length, 0);
@@ -57,6 +57,16 @@ test('the shortlist: odds 1.30 to 2.20, likeliest first by the market\'s chance,
   assert.ok(list.every((b) => b.odds >= BOARD.minOdds && b.odds <= BOARD.maxOdds));
   assert.equal(list[0].p, 0.7, 'the chance shown is the market\'s');
   assert.ok(list[0].referenceEV < 0 && list[0].referenceEV >= BOARD.gap, 'and the cards show how far under fair');
+});
+
+test('timing: a shortlist single waits until its price has shortened since first seen', async () => {
+  const { steamed } = await import('../js/track.js');
+  const at = (open) => ({ ...ev('t', 1.5, 0.66), markets: [{ name: 'Winner', consensusFrom: 'Pinnacle', outcomes: [{ name: 'Ht', odds: 1.5, cons: 0.66, ...(open ? { open } : {}) }, { name: 'At', odds: 2.8, cons: 0.34 }] }] });
+  assert.equal(shortlist([at(1.55)], { now }).length, 1, 'shortened from 1.55: the market confirms it');
+  assert.equal(shortlist([at(1.5)], { now }).length, 0, 'unchanged since first seen: wait');
+  assert.equal(shortlist([at(1.45)], { now }).length, 0, 'lengthened: wait');
+  assert.equal(shortlist([at(null)], { now }).length, 0, 'no first price: wait');
+  assert.ok(steamed({ odds: 1.5, open: 1.52 }) && !steamed({ odds: 1.5, open: 1.5 }));
 });
 
 test('every multiplier from 2x to 1000x builds from board legs and is recorded', () => {

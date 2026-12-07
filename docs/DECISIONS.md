@@ -3,6 +3,24 @@
 What was decided, why, and what it replaced. Anything that reverses an earlier decision says so here
 first, with the evidence. A change that flips a decision without an entry here should not merge.
 
+## 2026-12-07 · Picks wait for the market; sharp reads go where picks are made
+
+- **Decided:**
+  - A shortlist single is published only once its price is shorter than the first one ATLAS saw
+    (track.js `steamed`, model 2026.12.7). Of 1,166 shortlist picks with a closing price (5 Nov to
+    6 Dec), those taken after the price shortened beat the close 40% of the time and lost to it 30%
+    (CLV +0.11%). At an unchanged price they did 22% / 43% (-0.59%); at a longer one 35% / 42%
+    (-0.80%). The older and newer halves and every major sport agree. When the price was taken (9 h
+    to 30 min before the start, from the saved price history) made no difference beyond noise.
+  - The Odds API's sharp reads go to the sport keys with the most matches about to be picked
+    (oddsapi.js `sharpDue`: next 12 hours, priced by another feed, an outcome in the board's range, no
+    sharp line in 3 hours), any league, majors only as the tie-break. Before, they went to 18 fixed
+    major leagues with any priced match, soonest first: 7 of 483 shortlist picks in the 14 days to
+    7 Dec had a Pinnacle reference, and men's college basketball (65 picks) and the cups never got
+    one.
+- **Not done:** a fixed time-to-kick-off gate (no window was better than another), or more markets
+  per read (totals would double each read's cost).
+
 ## 2026-11-15 · The board starts at 52%; each build publishes under its own version
 
 - **Decided:**
