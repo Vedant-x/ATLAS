@@ -23,32 +23,23 @@ jobs:
           if (!key) { console.log('NO KEY in secrets'); process.exit(0); }
           const base = 'https://api.oddspapi.io/v4';
           const get = async (p) => { const r = await fetch(`${base}${p}${p.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(key)}`); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, j, t: t.slice(0, 200).replaceAll(key, '***') }; };
-          // Probe 2 (3 requests): name the player-prop markets; find the NHL; Stake's NHL prices.
+          // Probe 3 (3 requests): ~4h before tip-off, which player props does Stake price for the NBA (132) and NHL (234)?
           const m = await get('/markets');
           console.log('markets HTTP', m.status, Array.isArray(m.j) ? `${m.j.length} markets` : m.t);
-          const props = Array.isArray(m.j) ? m.j.filter((x) => x.playerProp && [11, 15].includes(x.sportId)) : [];
-          const byName = {};
-          for (const x of props) { const k = `${x.sportId === 11 ? 'basketball' : 'hockey'} | ${x.marketName}`; (byName[k] ||= []).push(x.marketId); }
-          console.log('player-prop market names (basketball 11, hockey 15):', Object.keys(byName).length);
-          for (const [k, ids] of Object.entries(byName)) console.log(`   ${k}: ${ids.length} ids, e.g. ${ids.slice(0, 3).join(',')}`);
-          const name = (id) => m.j?.find((x) => x.marketId === Number(id));
-          const n = name(112604); console.log('market 112604 =', n ? `${n.marketName} (playerProp ${n.playerProp}, handicap ${n.handicap})` : 'unknown');
-          const t = await get('/tournaments?sportId=15');
-          const nhl = Array.isArray(t.j) ? t.j.filter((x) => /^nhl$|national hockey league/i.test(x.tournamentName || x.name || '')) : [];
-          console.log('tournaments HTTP', t.status, 'NHL:', JSON.stringify(nhl.map((x) => ({ id: x.tournamentId, name: x.tournamentName, upcoming: x.upcomingFixtures ?? x.futureFixtures }))));
-          if (nhl[0]) {
-            const o = await get(`/odds-by-tournaments?tournamentIds=${nhl[0].tournamentId}&bookmaker=stake&oddsFormat=decimal`);
-            console.log('NHL odds HTTP', o.status, Array.isArray(o.j) ? `${o.j.length} fixtures` : o.t);
-            if (Array.isArray(o.j)) {
-              let markets = 0; const per = {};
-              for (const f of o.j) for (const [id, mk] of Object.entries(f.bookmakerOdds?.stake?.markets || {})) {
-                markets++;
-                const pl = Object.values(mk.outcomes || {}).flatMap((oc) => Object.entries(oc.players || {}).filter(([pk]) => pk !== '0').map(([, p]) => p));
-                if (pl.length) { const k = name(id)?.marketName || id; (per[k] ||= { games: 0, prices: 0, eg: `${pl[0].playerName} @ ${pl[0].price}` }); per[k].games++; per[k].prices += pl.length; }
-              }
-              console.log(`Stake NHL: ${markets} markets; priced per player:`, Object.keys(per).length);
-              for (const [k, v] of Object.entries(per)) console.log(`   ${k}: ${v.games} games, ${v.prices} prices, e.g. ${v.eg}`);
+          const byId = new Map((Array.isArray(m.j) ? m.j : []).map((x) => [String(x.marketId), x]));
+          for (const [label, tid] of [['NBA', 132], ['NHL', 234]]) {
+            const o = await get(`/odds-by-tournaments?tournamentIds=${tid}&bookmaker=stake&oddsFormat=decimal`);
+            console.log(`${label} odds HTTP`, o.status, Array.isArray(o.j) ? `${o.j.length} fixtures` : o.t);
+            if (!Array.isArray(o.j)) continue;
+            let markets = 0; const per = {};
+            for (const f of o.j) for (const [id, mk] of Object.entries(f.bookmakerOdds?.stake?.markets || {})) {
+              markets++;
+              const pl = Object.values(mk.outcomes || {}).flatMap((oc) => Object.entries(oc.players || {}).filter(([pk]) => pk !== '0').map(([, p]) => p));
+              if (pl.length) { const k = byId.get(id)?.marketName || `market ${id}`; (per[k] ||= { games: new Set(), prices: 0, eg: `${pl[0].playerName} @ ${pl[0].price}` }); per[k].games.add(f.fixtureId); per[k].prices += pl.length; }
             }
+            const starts = o.j.map((f) => f.startTime || f.trueStartTime).filter(Boolean).sort();
+            console.log(`Stake ${label}: ${o.j.length} games (first start ${starts[0] || '?'}), ${markets} markets; kinds priced per player: ${Object.keys(per).length}`);
+            for (const [k, v] of Object.entries(per).sort((a, b) => b[1].prices - a[1].prices)) console.log(`   ${k}: ${v.games.size} games, ${v.prices} prices, e.g. ${v.eg}`);
           }
           JS
           node probe.mjs
