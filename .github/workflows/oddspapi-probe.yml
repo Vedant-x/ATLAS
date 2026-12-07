@@ -1,0 +1,58 @@
+# One-off probe (not for merging): does the OddsPapi key get Stake's player props?
+# Prints flags and counts only, never the key or account details.
+name: oddspapi-probe
+on:
+  push:
+    branches: [claude/oddspapi-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probe
+        env:
+          KEY: ${{ secrets.ODDS_PAPI_API_KEY || secrets.ODDSPAPI_KEY }}
+        run: |
+          cat > probe.mjs <<'JS'
+          const key = process.env.KEY;
+          if (!key) { console.log('NO KEY in secrets'); process.exit(0); }
+          const base = 'https://api.oddspapi.io/v4';
+          const get = async (p) => { const r = await fetch(`${base}${p}${p.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(key)}`); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, j, t: t.slice(0, 200).replaceAll(key, '***') }; };
+          // 1. Account (free): quota numbers and per-bookmaker player-prop flags. Whitelisted fields only.
+          const a = await get('/account');
+          console.log('account HTTP', a.status);
+          const quota = {}, props = [];
+          const walk = (o, path = '') => {
+            if (Array.isArray(o)) return o.forEach((x, i) => walk(x, `${path}[${i}]`));
+            if (!o || typeof o !== 'object') return;
+            for (const [k, v] of Object.entries(o)) {
+              if (typeof v === 'number' && /request|limit|used|remain|quota/i.test(k)) quota[`${path}.${k}`] = v;
+              if (k === 'has_player_props' || k === 'hasPlayerProps') props.push({ book: o.slug || o.bookmaker || o.bookmakerSlug || path.split('.').pop(), props: v });
+              if (v && typeof v === 'object') walk(v, `${path}.${k}`);
+            }
+          };
+          if (a.j) walk(a.j); else console.log('account body:', a.t);
+          console.log('quota fields:', JSON.stringify(quota));
+          console.log('books with player props:', props.filter((x) => x.props).length, 'of', props.length);
+          console.log('stake:', JSON.stringify(props.filter((x) => /stake/i.test(String(x.book)))), 'pinnacle:', JSON.stringify(props.filter((x) => /pinnacle/i.test(String(x.book)))));
+          console.log('books with props (first 20):', props.filter((x) => x.props).slice(0, 20).map((x) => x.book).join(', '));
+          // 2. One NBA odds read at Stake (1 request): any market priced per player?
+          const o = await get('/odds-by-tournaments?tournamentIds=132&bookmaker=stake&oddsFormat=decimal');
+          console.log('NBA odds HTTP', o.status, Array.isArray(o.j) ? `${o.j.length} fixtures` : o.t);
+          if (Array.isArray(o.j)) {
+            let markets = 0, playerMarkets = 0; const sample = [];
+            for (const f of o.j) for (const [id, m] of Object.entries(f.bookmakerOdds?.stake?.markets || {})) {
+              markets++;
+              const players = Object.values(m.outcomes || {}).flatMap((oc) => Object.entries(oc.players || {}).filter(([pk]) => pk !== '0').map(([, p]) => p));
+              if (players.length) { playerMarkets++; if (sample.length < 8) sample.push(`${id}: ${players.length} player prices, e.g. ${players[0].playerName ?? '?'} @ ${players[0].price}`); }
+            }
+            console.log(`Stake NBA: ${markets} markets, ${playerMarkets} priced per player`);
+            for (const s of sample) console.log('  ', s);
+          }
+          JS
+          node probe.mjs
