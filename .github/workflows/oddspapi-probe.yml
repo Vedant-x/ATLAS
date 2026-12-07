@@ -23,36 +23,32 @@ jobs:
           if (!key) { console.log('NO KEY in secrets'); process.exit(0); }
           const base = 'https://api.oddspapi.io/v4';
           const get = async (p) => { const r = await fetch(`${base}${p}${p.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(key)}`); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, j, t: t.slice(0, 200).replaceAll(key, '***') }; };
-          // 1. Account (free): quota numbers and per-bookmaker player-prop flags. Whitelisted fields only.
-          const a = await get('/account');
-          console.log('account HTTP', a.status);
-          const quota = {}, props = [];
-          const walk = (o, path = '') => {
-            if (Array.isArray(o)) return o.forEach((x, i) => walk(x, `${path}[${i}]`));
-            if (!o || typeof o !== 'object') return;
-            for (const [k, v] of Object.entries(o)) {
-              if (typeof v === 'number' && /request|limit|used|remain|quota/i.test(k)) quota[`${path}.${k}`] = v;
-              if (k === 'has_player_props' || k === 'hasPlayerProps') props.push({ book: o.slug || o.bookmaker || o.bookmakerSlug || path.split('.').pop(), props: v });
-              if (v && typeof v === 'object') walk(v, `${path}.${k}`);
+          // Probe 2 (3 requests): name the player-prop markets; find the NHL; Stake's NHL prices.
+          const m = await get('/markets');
+          console.log('markets HTTP', m.status, Array.isArray(m.j) ? `${m.j.length} markets` : m.t);
+          const props = Array.isArray(m.j) ? m.j.filter((x) => x.playerProp && [11, 15].includes(x.sportId)) : [];
+          const byName = {};
+          for (const x of props) { const k = `${x.sportId === 11 ? 'basketball' : 'hockey'} | ${x.marketName}`; (byName[k] ||= []).push(x.marketId); }
+          console.log('player-prop market names (basketball 11, hockey 15):', Object.keys(byName).length);
+          for (const [k, ids] of Object.entries(byName)) console.log(`   ${k}: ${ids.length} ids, e.g. ${ids.slice(0, 3).join(',')}`);
+          const name = (id) => m.j?.find((x) => x.marketId === Number(id));
+          const n = name(112604); console.log('market 112604 =', n ? `${n.marketName} (playerProp ${n.playerProp}, handicap ${n.handicap})` : 'unknown');
+          const t = await get('/tournaments?sportId=15');
+          const nhl = Array.isArray(t.j) ? t.j.filter((x) => /^nhl$|national hockey league/i.test(x.tournamentName || x.name || '')) : [];
+          console.log('tournaments HTTP', t.status, 'NHL:', JSON.stringify(nhl.map((x) => ({ id: x.tournamentId, name: x.tournamentName, upcoming: x.upcomingFixtures ?? x.futureFixtures }))));
+          if (nhl[0]) {
+            const o = await get(`/odds-by-tournaments?tournamentIds=${nhl[0].tournamentId}&bookmaker=stake&oddsFormat=decimal`);
+            console.log('NHL odds HTTP', o.status, Array.isArray(o.j) ? `${o.j.length} fixtures` : o.t);
+            if (Array.isArray(o.j)) {
+              let markets = 0; const per = {};
+              for (const f of o.j) for (const [id, mk] of Object.entries(f.bookmakerOdds?.stake?.markets || {})) {
+                markets++;
+                const pl = Object.values(mk.outcomes || {}).flatMap((oc) => Object.entries(oc.players || {}).filter(([pk]) => pk !== '0').map(([, p]) => p));
+                if (pl.length) { const k = name(id)?.marketName || id; (per[k] ||= { games: 0, prices: 0, eg: `${pl[0].playerName} @ ${pl[0].price}` }); per[k].games++; per[k].prices += pl.length; }
+              }
+              console.log(`Stake NHL: ${markets} markets; priced per player:`, Object.keys(per).length);
+              for (const [k, v] of Object.entries(per)) console.log(`   ${k}: ${v.games} games, ${v.prices} prices, e.g. ${v.eg}`);
             }
-          };
-          if (a.j) walk(a.j); else console.log('account body:', a.t);
-          console.log('quota fields:', JSON.stringify(quota));
-          console.log('books with player props:', props.filter((x) => x.props).length, 'of', props.length);
-          console.log('stake:', JSON.stringify(props.filter((x) => /stake/i.test(String(x.book)))), 'pinnacle:', JSON.stringify(props.filter((x) => /pinnacle/i.test(String(x.book)))));
-          console.log('books with props (first 20):', props.filter((x) => x.props).slice(0, 20).map((x) => x.book).join(', '));
-          // 2. One NBA odds read at Stake (1 request): any market priced per player?
-          const o = await get('/odds-by-tournaments?tournamentIds=132&bookmaker=stake&oddsFormat=decimal');
-          console.log('NBA odds HTTP', o.status, Array.isArray(o.j) ? `${o.j.length} fixtures` : o.t);
-          if (Array.isArray(o.j)) {
-            let markets = 0, playerMarkets = 0; const sample = [];
-            for (const f of o.j) for (const [id, m] of Object.entries(f.bookmakerOdds?.stake?.markets || {})) {
-              markets++;
-              const players = Object.values(m.outcomes || {}).flatMap((oc) => Object.entries(oc.players || {}).filter(([pk]) => pk !== '0').map(([, p]) => p));
-              if (players.length) { playerMarkets++; if (sample.length < 8) sample.push(`${id}: ${players.length} player prices, e.g. ${players[0].playerName ?? '?'} @ ${players[0].price}`); }
-            }
-            console.log(`Stake NBA: ${markets} markets, ${playerMarkets} priced per player`);
-            for (const s of sample) console.log('  ', s);
           }
           JS
           node probe.mjs
