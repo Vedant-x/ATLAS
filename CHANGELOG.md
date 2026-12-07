@@ -3,6 +3,14 @@
 The site has no versions: every merge to `main` is live within one build (about 20 minutes). This is
 what changed, week by week. Reasons and reversals are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Week of 7 December 2026
+
+- **Picks wait for the market (model 2026.12.7):** a Best-bets single is published only once its
+  price has shortened since ATLAS first saw it. Of 1,166 shortlist picks with a closing price, those
+  taken after the price came in beat the close 40% of the time and lost to it 30%. Those taken at
+  first sight did 22% / 43%, and those taken at a longer price 35% / 42%. Fewer picks (about 15 a day
+  instead of 37). The match card says how far the price has come in.
+
 ## Week of 17 November 2026
 
 - **Review follow-ups (16 Nov):**

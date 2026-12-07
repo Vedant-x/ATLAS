@@ -211,10 +211,17 @@ export function boardPrice(b0, now = Date.now()) {
   }
   return fits(b0) ? (old != null ? { ...b0, oldSharp: old } : b0) : null;
 }
+// Timing (model 2026.12.7): a board single waits until the market has moved its way, its price shorter
+// than the first one ATLAS saw. Measured on the 1,166 shortlist picks with a closing price (5 Nov to
+// 6 Dec 2026): picks taken after the price had shortened got a better price than the close 40% of the
+// time and a worse one 30% (CLV +0.11%); taken at an unchanged price 22% / 43% (-0.59%), at a longer
+// one 35% / 42% (-0.80%). Both halves of the record and every sport agree. The pick is looked at again
+// each build until kick-off; one whose price never shortens is never published.
+export const steamed = (b) => b.open > 1 && b.odds > 1 && b.odds < b.open;
 // The shortlist: the likeliest winners by the market's chance, odds 1.30 to 2.20, one per match.
 export function shortlist(events, { cal = null, limit = 20, now = Date.now() } = {}) {
   const list = bankers(events.filter((e) => !e.live && gradable(e)), { min: BOARD.min * 0.8, limit: Infinity })
-    .filter((b) => !b.prop && !blockedSegment(cal, b.event.sport, b.market))
+    .filter((b) => !b.prop && !blockedSegment(cal, b.event.sport, b.market) && steamed(b))
     .map((b) => boardPrice(b, now)).filter(Boolean)
     .map((b) => {
       const mp = marketOf(b), n = named(b, { basis: 'reference', modelP: b.p });
@@ -291,7 +298,9 @@ export function likeliest(events, { limit = 20, now = Date.now() } = {}) {
 // 2026.11.8: a one-book pick must also be within 5% of an old (12-24 h) sharp line's fair odds; sharp
 //   reads go to leagues with a match in the next 12 hours.
 // 2026.11.15: the board starts at a 52% market chance (was 50%): coin-flip lines lost to the close.
-export const MODEL_VERSION = '2026.11.15';
+// 2026.12.7: shortlist singles wait for the market to confirm them (the price shorter than the first
+//   one seen) before they are published and recorded: picks taken at first sight lost to the close.
+export const MODEL_VERSION = '2026.12.7';
 
 // Market families the track record learns from: winner, 1X2 result, spread/handicap, totals.
 export const familyOf = (market = '') => (/^Player /.test(market) ? 'prop' : /^Total/.test(market) ? 'total' : market === 'Spread' ? 'spread' : market === 'Match Result' ? 'result' : 'winner');
