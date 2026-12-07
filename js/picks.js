@@ -105,6 +105,10 @@ export function referenceLeg(l, now = Date.now()) {
 // is within BOARD.stakeWithin of the best. Player props have no market reference: never board legs.
 export function boardLeg(l, now = Date.now()) {
   if (l.prop || l.derived) return null;
+  // A leg whose price is longer than the first one seen (the market moving against it) waits (model
+  // 2026.12.8). Board slip legs from 5 Nov to 7 Dec 2026 with a saved first price: lengthened ones got
+  // a worse price than the close (CLV -1.28%, n 76), the rest a better one (+1.2%, n 97).
+  if (l.open > 1 && l.odds > l.open) return null;
   if (l.consensus) {
     if (!freshAt(l.refAt, FRESH.reference, now)) return null;
     const refP = Math.min(l.fair, Number.isFinite(l.fairPow) ? l.fairPow : 1);

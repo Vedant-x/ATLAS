@@ -25,6 +25,10 @@ test('board legs: within 3% of fair, the market\'s chance, Stake first', () => {
   const s = boardLeg(legOf(ev('c', 1.4, 0.7, { stake: 1.39 })), now);
   assert.equal(s.book, 'Stake');
   assert.equal(s.odds, 1.39);
+  // A price longer than the first one seen waits; shorter or unchanged is in.
+  const moved = (open) => boardLeg({ ...legOf(ev('m', 1.4, 0.7)), open }, now);
+  assert.equal(moved(1.38), null, 'lengthened from 1.38');
+  assert.ok(moved(1.42) && moved(1.4), 'shortened or unchanged');
   // A stale line is no reference.
   assert.equal(boardLeg(legOf(ev('d', 1.4, 0.7, { sharpAt: now - 11 * H })), now), null);
   // One bookmaker, no sharp line: in when its margin is 5% or less.
@@ -81,7 +85,10 @@ test('every multiplier from 2x to 1000x builds from board legs and is recorded',
     assert.equal(new Set(s.legs.map((l) => l.eventId)).size, s.legs.length, 'one leg per match');
   }
   const rec = multiPicks(board, now, []);
-  assert.ok(rec.some((r) => r.target === 2) && rec.some((r) => r.target === 10), rec.map((r) => r.target).join(','));
+  assert.ok(rec.some((r) => r.target === 2) && rec.some((r) => r.target === 5), rec.map((r) => r.target).join(','));
+  // Long shots (10x and up) are built on the pages but no longer recorded as picks.
+  assert.ok(rec.every((r) => r.target < 10), rec.map((r) => r.target).join(','));
+  assert.ok(bankerSlips(board, 10, { count: 1, minOdds: BOARD.legMinOdds, now }).length, 'still built for the pages');
   assert.ok(rec.every((r) => r.model === MODEL_VERSION));
 });
 

@@ -13,6 +13,10 @@ what changed, week by week. Reasons and reversals are in [docs/DECISIONS.md](doc
 - **Sharp lines where the picks are:** The Odds API's monthly credits now buy the sharp (Pinnacle) line
   for the leagues with the most matches about to be picked in the next 12 hours, any league, not a
   fixed list of majors. In the two weeks before, 7 of 483 picks had one.
+- **Slips (model 2026.12.8):** no leg whose price has drifted since first seen (those legs lost to the
+  close); slips of 10x and more are still on the pages as labelled long shots but no longer recorded
+  as picks: by their own market chances they lose 11% (10x) to 30% (1000x) of the stake.
+- **Model frozen to 28 Dec:** no changes to how picks are chosen, so the closing line can judge it.
 
 ## Week of 17 November 2026
 

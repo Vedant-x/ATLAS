@@ -300,7 +300,9 @@ export function likeliest(events, { limit = 20, now = Date.now() } = {}) {
 // 2026.11.15: the board starts at a 52% market chance (was 50%): coin-flip lines lost to the close.
 // 2026.12.7: shortlist singles wait for the market to confirm them (the price shorter than the first
 //   one seen) before they are published and recorded: picks taken at first sight lost to the close.
-export const MODEL_VERSION = '2026.12.7';
+// 2026.12.8: no slip leg whose price is longer than the first one seen; slips of 10x and more are no
+//   longer recorded as picks (by their own market chances they lose 11-30% of the stake).
+export const MODEL_VERSION = '2026.12.8';
 
 // Market families the track record learns from: winner, 1X2 result, spread/handicap, totals.
 export const familyOf = (market = '') => (/^Player /.test(market) ? 'prop' : /^Total/.test(market) ? 'total' : market === 'Spread' ? 'spread' : market === 'Match Result' ? 'result' : 'winner');
@@ -650,7 +652,7 @@ export function potdPicks(events, now = Date.now(), history = []) {
     const slip = parlayOfDay(events, { now, zone, cal });
     if (!slip) continue;
     const byId = new Map(events.map((e) => [e.id, e]));
-    const legs = slip.legs.map((l) => { const e = byId.get(l.eventId); return { sel: selectionId({ eventId: e.id, market: l.market, pick: l.pick, prop: l.prop }), eventId: e.id, leaguePath: e.leaguePath, compId: e.compId, sport: e.sport, league: e.league, home: e.home, away: e.away, start: e.start, market: l.market, pick: l.pick, odds: l.odds, p: +l.p.toFixed(4), pRaw: +(l.pRaw ?? l.p).toFixed(4), status: 'pending', book: l.book || e.bookmaker || null, priceAt: l.quoteAt ?? e.priceAt ?? null, ...(l.atStake ? { atStake: true } : {}), ...(l.referenceProbability ? { ref: +l.referenceProbability.toFixed(4) } : {}), ...(l.prop ? { prop: l.prop } : {}) }; });
+    const legs = slip.legs.map((l) => { const e = byId.get(l.eventId); return { sel: selectionId({ eventId: e.id, market: l.market, pick: l.pick, prop: l.prop }), eventId: e.id, leaguePath: e.leaguePath, compId: e.compId, sport: e.sport, league: e.league, home: e.home, away: e.away, start: e.start, market: l.market, pick: l.pick, odds: l.odds, p: +l.p.toFixed(4), pRaw: +(l.pRaw ?? l.p).toFixed(4), status: 'pending', book: l.book || e.bookmaker || null, priceAt: l.quoteAt ?? e.priceAt ?? null, ...(l.atStake ? { atStake: true } : {}), ...(l.open > 1 ? { open: l.open } : {}), ...(l.referenceProbability ? { ref: +l.referenceProbability.toFixed(4) } : {}), ...(l.prop ? { prop: l.prop } : {}) }; });
     out.push({
       key: `multi|${potdDay(now, zone).key}|potd-${zone}`, type: 'multi', target: 'potd', zone, legs, eventId: legs[0].eventId, sport: 'multi', league: 'Parlay of the day',
       home: `${legs.length}-leg parlay of the day`, away: '', start: Math.max(...legs.map((l) => l.start)), market: 'Parlay of the day',
@@ -670,10 +672,15 @@ export function potdPicks(events, now = Date.now(), history = []) {
 // the cards say so.
 export const MULTI_TARGETS = [2, 3, 4, 5, 10, 20, 100, 1000];
 // Long shots: from 10x up a slip lands rarely (10x 0 of 11, 20x 0 of 11, 100x 0 of 11, 1000x 0 of 11
-// from 5 Nov to 15 Nov 2026; their own chances said 0.1-8%). Still built and recorded, and labelled
-// as long shots wherever they appear, so nobody reads one as a likely bet.
+// from 5 Nov to 15 Nov 2026; their own chances said 0.1-8%), and loses more the longer it is: every
+// leg pays the bookmakers' cut again. By their own market chances the recorded slips (5 Nov to 7 Dec,
+// 33 of each) expected to lose 11% of the stake at 10x, 14% at 20x, 21% at 100x and 30% at 1000x,
+// against 8% at 2x to 5x; they landed 3 of 132. Since model 2026.12.8 they are built on the pages
+// (labelled long shots, with that loss) but no longer recorded as picks; their records stay on Results.
 export const LONG_SHOT = 10;
 export const longShot = (target) => Number(target) >= LONG_SHOT;
+// The average loss by their own market chances, % of the stake (recorded slips, 5 Nov to 7 Dec 2026).
+export const LONG_SHOT_LOSS = { 10: 11, 20: 14, 100: 21, 1000: 30 };
 // Below 10x every leg starts in the next 12 hours; 10x and bigger may use any match in the next 7 days.
 export const BIG_TARGET = 10;
 export const slipPolicy = (target) => ({ hours: target >= BIG_TARGET ? 168 : 12, tolerance: target <= 20 ? 0.08 : 0.12 });
@@ -684,10 +691,10 @@ export function multiPicks(events, now = Date.now(), history = []) {
   const cal = calibration(history);
   const day = localDay(now); // IST calendar day: one official slip per target per day
   const out = [];
-  for (const target of MULTI_TARGETS) {
+  for (const target of MULTI_TARGETS.filter((t) => !longShot(t))) {
     const best = bankerSlips(slipWindow(pool, target, now), target, { count: 1, tolerance: slipPolicy(target).tolerance, cal, minOdds: BOARD.legMinOdds, now })[0];
     if (!best) continue;
-    const legs = best.legs.map((l) => { const e = byId.get(l.eventId); return { sel: selectionId({ eventId: e.id, market: l.market, pick: l.pick, prop: l.prop }), eventId: e.id, leaguePath: e.leaguePath, compId: e.compId, sport: e.sport, league: e.league, home: e.home, away: e.away, start: e.start, market: l.market, pick: l.pick, odds: l.odds, p: +l.p.toFixed(4), pRaw: +(l.pRaw ?? l.p).toFixed(4), status: 'pending', book: l.book || e.bookmaker || null, priceAt: l.quoteAt ?? e.priceAt ?? null, ...(l.atStake ? { atStake: true } : {}), ...(l.referenceProbability ? { ref: +l.referenceProbability.toFixed(4) } : {}), ...(l.prop ? { prop: l.prop } : {}) }; });
+    const legs = best.legs.map((l) => { const e = byId.get(l.eventId); return { sel: selectionId({ eventId: e.id, market: l.market, pick: l.pick, prop: l.prop }), eventId: e.id, leaguePath: e.leaguePath, compId: e.compId, sport: e.sport, league: e.league, home: e.home, away: e.away, start: e.start, market: l.market, pick: l.pick, odds: l.odds, p: +l.p.toFixed(4), pRaw: +(l.pRaw ?? l.p).toFixed(4), status: 'pending', book: l.book || e.bookmaker || null, priceAt: l.quoteAt ?? e.priceAt ?? null, ...(l.atStake ? { atStake: true } : {}), ...(l.open > 1 ? { open: l.open } : {}), ...(l.referenceProbability ? { ref: +l.referenceProbability.toFixed(4) } : {}), ...(l.prop ? { prop: l.prop } : {}) }; });
     out.push({
       key: `multi|${day}|${target}x`, type: 'multi', target, legs, eventId: legs[0].eventId, sport: 'multi', league: `${target}x multiplier`,
       home: `${legs.length}-leg ${target}x slip`, away: '', start: Math.max(...legs.map((l) => l.start)), market: `${target}x multiplier`,
