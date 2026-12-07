@@ -23,11 +23,12 @@ jobs:
           if (!key) { console.log('NO KEY in secrets'); process.exit(0); }
           const base = 'https://api.oddspapi.io/v4';
           const get = async (p) => { const r = await fetch(`${base}${p}${p.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(key)}`); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, j, t: t.slice(0, 200).replaceAll(key, '***') }; };
-          // Probe 3 (3 requests): ~4h before tip-off, which player props does Stake price for the NBA (132) and NHL (234)?
+          // Probe 3b (2 requests, 2 s apart: the NHL read was rate-limited when sent straight after the NBA one): ~4h before tip-off, which player props does Stake price for the NBA (132) and NHL (234)?
           const m = await get('/markets');
           console.log('markets HTTP', m.status, Array.isArray(m.j) ? `${m.j.length} markets` : m.t);
           const byId = new Map((Array.isArray(m.j) ? m.j : []).map((x) => [String(x.marketId), x]));
-          for (const [label, tid] of [['NBA', 132], ['NHL', 234]]) {
+          for (const [label, tid] of [['NHL', 234]]) {
+            await new Promise((r) => setTimeout(r, 2000));
             const o = await get(`/odds-by-tournaments?tournamentIds=${tid}&bookmaker=stake&oddsFormat=decimal`);
             console.log(`${label} odds HTTP`, o.status, Array.isArray(o.j) ? `${o.j.length} fixtures` : o.t);
             if (!Array.isArray(o.j)) continue;
