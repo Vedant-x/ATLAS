@@ -37,6 +37,7 @@ import { kbo } from './sources/kbo.mjs';
 import { esports, esoccer } from './sources/esports.mjs';
 import { f1 } from './sources/f1.mjs';
 import { playerProps } from './sources/props.mjs';
+import { pinnacleProps } from './sources/pinnacle.mjs';
 import { khl } from './sources/khl.mjs';
 import { tsdbFile, sportsdb, tsdbStatus } from './sources/sportsdb.mjs';
 import { fields } from './sources/fields.mjs';
@@ -429,6 +430,8 @@ for (const e of events) for (const p of (e.probables || []).filter((x) => x.repo
 }
 await mmaOdds(events).catch((e) => log('MMA odds failed', e.message));
 await playerProps(events).catch((e) => log('Player props failed', e.message));
+// Pinnacle's prices on the same props: each prop's fair odds (js/pinnacle.js).
+await pinnacleProps(events).catch((e) => log('Pinnacle player props failed', e.message));
 // Golf and motor racing (their own file, like F1). A failed read keeps the last published copy.
 {
   const data = await fields().catch((e) => { log('Fields failed', e.message); return null; });

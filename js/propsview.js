@@ -21,7 +21,20 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...st, q: 
 const SPORT_NAME = { basketball: 'Basketball', baseball: 'Baseball', hockey: 'Hockey', soccer: 'Soccer', football: 'Football' };
 // 'edge' sorts by the estimated return at the offered price (forecast x odds - 1), not by the gap to
 // the market estimate: a forecast a point above the market estimate can still lose money at the price.
-const SORTS = [['edge', 'Best return'], ['chance', 'Likeliest'], ['l10', 'Best last 10'], ['time', 'Soonest']];
+// 'pin' sorts by the price against Pinnacle's fair odds for the same prop (props without one last).
+const SORTS = [['edge', 'Best return'], ['pin', 'vs Pinnacle'], ['chance', 'Likeliest'], ['l10', 'Best last 10'], ['time', 'Soonest']];
+// Pinnacle's fair odds for a prop (js/pinnacle.js), the price to beat at Stake. The same line gives a
+// fair price for this exact bet; a different line is shown as Pinnacle's own, for reference.
+const pinEdge = (x) => (x.sharp?.same && x.sharp.fair > 0 ? x.odds * x.sharp.fair - 1 : null);
+export function pinSpan(x) {
+  const sh = x.sharp;
+  if (!sh) return '';
+  if (sh.same) {
+    const fair = 1 / sh.fair, ok = x.odds >= fair - 1e-9;
+    return `<span class="pp2-pin ${ok ? 'pos' : ''}" data-tip="Pinnacle, the sharpest bookmaker, has over ${sh.line} at ${odd(sh.over)} and under at ${odd(sh.under)}. With its margin removed, over ${sh.line} is worth ${odd(fair)}. At Stake, take it only at ${odd(fair)} or better.${ok ? ` This price (${odd(x.odds)}) clears it.` : ` This price (${odd(x.odds)}) is ${Math.abs(Math.round((x.odds * sh.fair - 1) * 100))}% under it.`}">Pinnacle fair ${odd(fair)}${ok ? ' · price clears it' : ''}</span>`;
+  }
+  return `<span class="muted" data-tip="Pinnacle prices a different line for this player: over ${sh.line} at ${odd(sh.over)} (worth ${odd(1 / sh.fo)} with its margin removed), under ${sh.line} at ${odd(sh.under)} (worth ${odd(1 / sh.fu)}).">Pinnacle: over ${sh.line} fair ${odd(1 / sh.fo)}</span>`;
+}
 export const MARGIN_NOTE = 'Market estimate: the chance the price gives, less an assumed 5% bookmaker cut (one price is offered, so the true margin cannot be calculated)';
 const MINS = [[0, 'Any chance'], [0.6, '60%+'], [0.7, '70%+']];
 const frac = (r) => (r && r[1] ? `${r[0]}/${r[1]}` : '–');
@@ -106,7 +119,7 @@ export function propRow(e, x, { withMatch = false, sel = '' } = {}) {
   const rd = propReadiness(e, x, { logsAt: playersMeta().updatedAt });
   return `<div class="pp2${sel && sel === pkey ? ' sel' : ''}">
     <div class="pp2-head"><div><b>${esc(propLabel(x))}</b><small>${x.hist ? `<a class="pp2-who" href="#/props/${esc(`${league}~${x.id}~${encodeURIComponent(x.type)}~${x.target}`)}">Research ›</a> ` : ''}${esc(team)} · ${esc(where)}${withMatch ? ` · <a href="#/match/${encodeURIComponent(e.id)}">${esc(ist(e.start))}</a>` : ''}</small></div>${legButton(leg, odd(x.odds))}</div>
-    <div class="pp2-num">${['stale', 'conflict'].includes(rd.state) ? readinessBadge(rd) : ''}<span class="pp2-p" data-tip="ATLAS forecast for this game"><i>ATLAS</i> ${pc(x.p, 0)}</span><span class="muted" data-tip="Break-even: the chance this price needs to pay off">needs ${pc(1 / x.odds, 0)}</span><span class="${ret >= 0 ? 'pos' : 'neg'}" data-tip="Estimated return at this price: forecast x odds - 1. ${esc(edgeWords(gap, ret))}. ${MARGIN_NOTE}">return ${ret >= 0 ? '+' : '−'}${Math.abs(ret * 100).toFixed(0)}%</span>${h ? `<span class="muted">avg ${h.avg}</span>` : ''}${x.why ? `<span class="pp2-why" data-tip="ATLAS before this: ${pc(x.pBase, 0)}">${esc(x.why)}</span>` : ''}</div>
+    <div class="pp2-num">${['stale', 'conflict'].includes(rd.state) ? readinessBadge(rd) : ''}<span class="pp2-p" data-tip="ATLAS forecast for this game"><i>ATLAS</i> ${pc(x.p, 0)}</span><span class="muted" data-tip="Break-even: the chance this price needs to pay off">needs ${pc(1 / x.odds, 0)}</span><span class="${ret >= 0 ? 'pos' : 'neg'}" data-tip="Estimated return at this price: forecast x odds - 1. ${esc(edgeWords(gap, ret))}. ${MARGIN_NOTE}">return ${ret >= 0 ? '+' : '−'}${Math.abs(ret * 100).toFixed(0)}%</span>${pinSpan(x)}${h ? `<span class="muted">avg ${h.avg}</span>` : ''}${x.why ? `<span class="pp2-why" data-tip="ATLAS before this: ${pc(x.pBase, 0)}">${esc(x.why)}</span>` : ''}</div>
     ${h ? `<div class="pp2-hist"><div class="pp2-rates">${rates}</div>${propBars(h, x.target)}</div>` : ''}
     ${otherLines(e, x)}
   </div>`;
@@ -141,6 +154,7 @@ function filtered(list) {
     && (!q || x.player.toLowerCase().includes(q) || e.home.toLowerCase().includes(q) || e.away.toLowerCase().includes(q)));
   const by = {
     edge: (a, b) => (b.x.p * b.x.odds) - (a.x.p * a.x.odds),
+    pin: (a, b) => (pinEdge(b.x) ?? -9) - (pinEdge(a.x) ?? -9) || b.x.p - a.x.p,
     chance: (a, b) => b.x.p - a.x.p,
     l10: (a, b) => (ratio(b.x.hist?.l10) ?? -1) - (ratio(a.x.hist?.l10) ?? -1) || b.x.p - a.x.p,
     time: (a, b) => a.e.start - b.e.start || b.x.p - a.x.p,
@@ -171,6 +185,8 @@ export function propsView(events, refresh, sel = '') {
   const matches = new Set(all.map((p) => p.e.id)).size;
   const moved = all.filter((p) => p.x.why).length;
   const rec = trackStats()?.byFamily?.find((f) => f.key === 'prop');
+  const test = trackStats()?.pprop;
+  const pinned = all.filter((p) => p.x.sharp?.same).length, above = all.filter((p) => pinEdge(p.x) >= 0).length;
   const pn = sel ? playerPanel(sel, events, refresh) : null;
   return {
     mode: 'bankers', accent: '#3dff9a', title: pn?.name ? `${pn.name} · Props` : 'Player props',
@@ -185,6 +201,7 @@ export function propsView(events, refresh, sel = '') {
         <div class="chips">${SORTS.map(([k, t]) => chip('sort', k, t, st.sort === k)).join('')}<span class="nav-sep" aria-hidden="true"></span>${MINS.map(([k, t]) => chip('min', k, t, st.min === k)).join('')}</div>
       </div>
       <div class="panel props-list2" data-props-list>${propsList(events, sel)}</div>
+      ${pinned ? `<p class="rec-line reveal">Fair odds from Pinnacle on ${pinned} of ${all.length} lines (its price on the same prop with its margin removed); ${above} at or above it here. At Stake, take a prop only at its fair odds or better.${test?.picks || test?.pending ? ` Test list (props at or above Pinnacle's fair odds, recorded from 8 Dec 2026): ${test.won + test.lost ? recordLine(test) : 'none settled yet'}${test.pending ? `, ${test.pending} pending` : ''}.` : ''}</p>` : ''}
       ${recordLine(rec) ? `<p class="rec-line reveal">Record: ${recordLine(rec)}</p>` : ''}
       </div>
       ${pn ? `<aside class="rs-panel" aria-label="Player research"><div class="rs-head"><a class="rs-back" href="#/props">← All props</a><h2>${esc(pn.name || 'Player')}</h2>${pn.name ? `<small>${esc(pn.team || '')}${pn.next ? ` · ${esc(pn.next)}` : ''}${pn.e ? ` · <a href="#/match/${encodeURIComponent(pn.e.id)}">dossier</a>` : ''}</small>` : ''}</div>${pn.html}</aside>` : ''}

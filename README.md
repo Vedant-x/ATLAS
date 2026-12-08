@@ -47,6 +47,7 @@ Old addresses (`#/bankers`, `#/edge`, `#/every`, `#/mega`, `#/x/10` …) lead to
 |---|---|
 | ESPN public APIs | Fixtures, scores, one bookmaker's prices (DraftKings) and match summaries for 150+ competitions; player props; injury lists; cricket XIs and squads with roles |
 | The Odds API (own key) | Pinnacle's fair line and the typical price across a dozen books on the main leagues; prices where nothing else has one |
+| Pinnacle guest feed (no key) | Pinnacle's prices on NBA, NHL, NFL and MLB player props: each prop's fair odds |
 | OddsPapi (own key) | Stake's own prices on the main football leagues, beside each price; value bets taken at Stake's price where it clears the fair odds |
 | football-data.co.uk | Pinnacle odds for European leagues: a price where none, the sharp line where ESPN prices; each referee's cards and fouls per game |
 | NBA (official.nba.com, stats.nba.com, cdn.nba.com) | The league's injury report; its expected and confirmed starting fives; box scores to confirm NBA prop results |
@@ -96,6 +97,7 @@ js/
   settle.js, results2.js      grading from two sources, disputes and the audit log
   oddsapi.js, footballdata.js bookmaker prices and the sharp line
   props.js, propsview.js      player props: lines, hit rates, the prop model
+  pinnacle.js                 Pinnacle's prices on the same props: their fair odds
   nbainjury.js, newsgate.js   the NBA's injury report, and NBA picks waiting on it
   breaker.js, contract.js     source circuit breaker; the data contract
   tips.js, esc.js             tap-to-open tips; HTML escaping
