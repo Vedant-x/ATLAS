@@ -3,6 +3,32 @@
 What was decided, why, and what it replaced. Anything that reverses an earlier decision says so here
 first, with the evidence. A change that flips a decision without an entry here should not merge.
 
+## 2026-12-08 · Props judged against Pinnacle; a props test list beside the frozen model
+
+- **Decided:**
+  - Every DraftKings prop (ESPN's feed) gets Pinnacle's price on the same player, stat and line as its
+    fair odds (js/pinnacle.js, scripts/sources/pinnacle.mjs): Pinnacle's public guest feed, the one its
+    own website reads, no key; two requests per league with props in the next 36 hours, at most every
+    30 minutes. A different line at Pinnacle is shown as Pinnacle's own line, never converted.
+  - The props page shows that fair price on each prop ("Pinnacle fair 2.14"), says when the price
+    clears it, and sorts by it ("vs Pinnacle"). At Stake, take a prop only at its fair odds or better.
+  - Props at or above Pinnacle's fair odds (odds 1.40-3.00, fair chance 30%+, edge 0-12%, Pinnacle
+    read under 3 hours old, one per player, ten a build at most) are recorded as their own test list
+    (type `pprop`, model 2026.12.9) at DraftKings' price, with Pinnacle's line and prices kept. They
+    take no match's place on the board and the board takes none of theirs. Judged on the closing line
+    against both DraftKings' close and Pinnacle's closing fair odds.
+- **Why:** props were judged against DraftKings' own price, margin removed, until 25 Oct 2026 and lost:
+  942 settled singles won 68.9% where their prices implied 75.9% (-9% of the stake; basketball -14.6%).
+  On 8 Dec 2026, 356 of 519 DraftKings props had a same-line Pinnacle price; DraftKings' median was
+  7.7% under Pinnacle's fair odds (90% of them 3%+ under). Ten were at or above it, mostly NHL shots
+  on goal: those are the only props worth taking.
+- **The frozen model:** the board, the multipliers and the parlay of the day are unchanged; the version
+  moves to 2026.12.9 only to mark the new list. The 28 Dec review covers 2026.12.7 on.
+- **Not done:** Stake's own prop lines (OddsPapi carries only Stake's first-point and goalie props, 7 Dec
+  probes); Kambi (Unibet) as a second price: it is a soft book like DraftKings, so it cannot make the
+  fair price, and it is not where the bets are placed; ATLAS's own prop chance still starts from
+  DraftKings' price (shown beside Pinnacle's fair odds, not replaced by it).
+
 ## 2026-12-07 (later) · Slip legs wait too; long shots off the record; the model is frozen to 28 Dec
 
 - **Decided:**

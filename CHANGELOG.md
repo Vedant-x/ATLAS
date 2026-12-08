@@ -17,6 +17,11 @@ what changed, week by week. Reasons and reversals are in [docs/DECISIONS.md](doc
   close); slips of 10x and more are still on the pages as labelled long shots but no longer recorded
   as picks: by their own market chances they lose 11% (10x) to 30% (1000x) of the stake.
 - **Model frozen to 28 Dec:** no changes to how picks are chosen, so the closing line can judge it.
+- **Props against Pinnacle (8 Dec):** every player prop now shows Pinnacle's fair odds for the same
+  line (the sharpest bookmaker's price with its margin removed), says when the price clears it, and
+  can be sorted by it. At Stake, take a prop only at that price or better. A typical DraftKings prop
+  was 7.7% under it, which is why props lost before. The props at or above it are recorded as a
+  separate test list (Results, "Props vs Pinnacle"); the frozen board is unchanged.
 
 ## Week of 17 November 2026
 

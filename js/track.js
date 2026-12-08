@@ -3,7 +3,8 @@
 // the browser.
 import { ZONES, dayStartAt, dayKey } from './tz.js';
 import { applyModel, bankers } from './intel.js';
-import { boxStats, gradeProp } from './props.js';
+import { boxStats, gradeProp, propLabel, propMarket } from './props.js';
+import { sharpEdge } from './pinnacle.js';
 import { bankerSlips, legPool } from './picks.js';
 import { localDay } from './engine.js';
 import { selectionId, dueForRead, gradable } from './settle.js';
@@ -302,7 +303,10 @@ export function likeliest(events, { limit = 20, now = Date.now() } = {}) {
 //   one seen) before they are published and recorded: picks taken at first sight lost to the close.
 // 2026.12.8: no slip leg whose price is longer than the first one seen; slips of 10x and more are no
 //   longer recorded as picks (by their own market chances they lose 11-30% of the stake).
-export const MODEL_VERSION = '2026.12.8';
+// 2026.12.9: player props judged against Pinnacle's price on the same prop (js/pinnacle.js); props
+//   at or above Pinnacle's fair odds recorded as their own test list (sharpProps). The board, the
+//   multipliers and the parlay of the day are unchanged.
+export const MODEL_VERSION = '2026.12.9';
 
 // Market families the track record learns from: winner, 1X2 result, spread/handicap, totals.
 export const familyOf = (market = '') => (/^Player /.test(market) ? 'prop' : /^Total/.test(market) ? 'total' : market === 'Spread' ? 'spread' : market === 'Match Result' ? 'result' : 'winner');
@@ -565,6 +569,34 @@ export function probePicks(events, { cal = null, limit = 10 } = {}) {
     .filter((b) => b.pRaw >= BEST.min && comparable(b) && b.odds >= BEST.minOdds && b.odds <= BEST.maxOdds && edgeAt(b, b.odds) >= 0 && edgeAt(b, b.odds) <= VALUE.maxEdge).sort((x, y) => y.pRaw - x.pRaw).slice(0, limit);
 }
 
+// Props vs Pinnacle (2026.12.9), a test list with a record of its own: a DraftKings prop whose price
+// is at least Pinnacle's fair odds for the same player, stat and line (pinnacle.js), recorded at
+// DraftKings' price. Props were judged against DraftKings' own price until 25 Oct 2026 and lost
+// (942 settled: won 68.9% where the prices implied 75.9%, -9% of the stake); on 8 Dec 2026 356
+// DraftKings props had a same-line Pinnacle price and their median was 7.7% under Pinnacle's fair
+// odds, so a prop taken at a typical price starts that far behind. Only the few at or above fair are
+// taken: edges past maxEdge are a mismatched line or a stale price, not value. Pinnacle's read must
+// be fresh, one prop per player, best edge first. Judged on CLV against both closing prices.
+export const PPROP = { minOdds: 1.4, maxOdds: 3, minFair: 0.3, maxEdge: 0.12, fresh: 3 * 36e5, limit: 10 };
+export function sharpProps(events, { now = Date.now(), limit = PPROP.limit } = {}) {
+  const out = [];
+  for (const e of events) {
+    if (e.live || !e.compId || !(e.start > now + 30 * 6e4) || !e.props?.length) continue;
+    for (const pr of e.props) {
+      const edge = sharpEdge(pr);
+      if (edge == null || !(edge >= 0 && edge <= PPROP.maxEdge) || !(pr.odds >= PPROP.minOdds && pr.odds <= PPROP.maxOdds) || !(pr.sharp.fair >= PPROP.minFair) || !freshAt(pr.sharp.at, PPROP.fresh, now)) continue;
+      const own = Number.isFinite(pr.pRaw ?? pr.p) ? (pr.pRaw ?? pr.p) : null;
+      out.push({ event: e, market: propMarket(pr), pick: propLabel(pr), odds: pr.odds, p: pr.sharp.fair, pRaw: pr.sharp.fair, fair: pr.sharp.fair, edge, book: 'DraftKings',
+        quoteAt: e.fetchedAt ?? null, referenceAt: pr.sharp.at, selectionBasis: 'reference', referenceProbability: pr.sharp.fair, referenceEV: edge,
+        referenceMethod: "Pinnacle's price on the same prop, margin removed (the lower of an even split and the power method)",
+        modelProbability: own, modelEV: own == null ? null : own * pr.odds - 1,
+        prop: { id: String(pr.id), league: e.leaguePath?.split('/')[1], type: pr.type, target: pr.target }, sharp: pr.sharp });
+    }
+  }
+  const seen = new Set();
+  return out.sort((a, b) => b.edge - a.edge).filter((b) => { const k = `${b.event.id}|${b.prop.id}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, limit);
+}
+
 // Official picks for matches starting in the next `hours`: the shortlist's bankers (rated 60%+ at
 // odds MIN_ODDS to MAX_ODDS), plus the multiplier slips, which keep their own records. Locked at the first price seen. `p` is the model's
 // own estimate (what calibration learns from); `shown` is the calibrated chance the site displayed.
@@ -584,12 +616,14 @@ export function selectPicks(events, now = Date.now(), hours = 12, history = []) 
         ...(r.selectionBasis ? { basis: r.selectionBasis, modelP: f(r.modelProbability), refP: f(r.referenceProbability), modelEV: f(r.modelEV), refEV: f(r.referenceEV), refMethod: r.referenceMethod } : {}) };
     })(),
     // The surest list keeps its own record, so its key differs from the same pick on the shortlist.
-    key: `${['safe', 'best', 'two', 'edge', 'probe', 'short'].includes(type) ? `${type}|` : ''}${b.event.id}|${b.market}|${b.pick}`, type, eventId: b.event.id, leaguePath: b.event.leaguePath, compId: b.event.compId,
+    key: `${['safe', 'best', 'two', 'edge', 'probe', 'short', 'pprop'].includes(type) ? `${type}|` : ''}${b.event.id}|${b.market}|${b.pick}`, type, eventId: b.event.id, leaguePath: b.event.leaguePath, compId: b.event.compId,
     sport: b.event.sport, league: b.event.league, home: b.event.home, away: b.event.away, start: b.event.start,
     market: b.market, pick: b.pick, odds: b.odds, p: +b.pRaw.toFixed(4), shown: +b.p.toFixed(4), fair: b.fair == null ? null : +b.fair.toFixed(4),
     recordedAt: now, status: 'pending', model: MODEL_VERSION, ...(b.prop ? { prop: b.prop } : {}),
     // Value bets: the bookmaker quoting the price and the first price seen for it.
     ...(type === 'edge' || type === 'short' ? { bestBook: b.book || null, open: b.open ?? null, ...(b.atStake ? { atStake: true } : {}) } : {}),
+    // Props vs Pinnacle: Pinnacle's line, prices and fair chance when the prop was taken.
+    ...(type === 'pprop' ? { pin: { line: b.sharp.line, over: b.sharp.over, under: b.sharp.under, fair: b.sharp.fair, at: b.sharp.at } } : {}),
   });
   // What the site shows is what is recorded: Best bets and the shortlist (shown together as Best
   // bets), every multiplier and the parlay of the day (plus unseen probes). Value bets were taken off
@@ -597,7 +631,8 @@ export function selectPicks(events, now = Date.now(), hours = 12, history = []) 
   // One pick per match: a match already holding a pending single (from this build's earlier lists or
   // an earlier build, whatever the list) gets no second one. Two sides of one match, or one
   // selection in two lists, doubled the same risk (5 Nov 2026: 10 such picks won 2).
-  const taken = new Map(history.filter((h) => h.status === 'pending' && h.type !== 'multi' && h.type !== 'probe').map((h) => [h.eventId, h.key]));
+  // Props vs Pinnacle are a test list of their own: they neither take a match's place nor lose it.
+  const taken = new Map(history.filter((h) => h.status === 'pending' && !['multi', 'probe', 'pprop'].includes(h.type)).map((h) => [h.eventId, h.key]));
   const once = (rows) => rows.filter((r) => { const k = taken.get(r.eventId); if (k && k !== r.key) return false; taken.set(r.eventId, r.key); return true; });
   return [
     ...once(bestBets(soon, { cal, limit: 20, now }).map(row('best'))),
@@ -605,6 +640,7 @@ export function selectPicks(events, now = Date.now(), hours = 12, history = []) 
     ...probePicks(soon, { cal, limit: 10 }).map(row('probe')),
     ...multiPicks(events, now, history),
     ...potdPicks(events, now, history),
+    ...sharpProps(soon, { now }).map(row('pprop')),
   ];
 }
 
@@ -819,7 +855,8 @@ export function updateClosing(history, events, now = Date.now()) {
   // The market reference's fair chance at the same moment: the closing fair price, the benchmark that
   // says whether the price taken was better than the market's own final view (its margin removed).
   const fair = (r) => {
-    if (r.prop) return null;
+    // A prop's closing fair chance: Pinnacle's, at the same line.
+    if (r.prop) { const f = byId.get(r.eventId)?.props?.find((x) => x.id === r.prop.id && x.type === r.prop.type && x.target === r.prop.target)?.sharp; return f?.same && f.fair > 0 && f.fair < 1 ? f.fair : null; }
     const c = byId.get(r.eventId)?.markets?.find((m) => m.name === r.market)?.outcomes?.find((o) => o.name === r.pick)?.cons;
     return Number.isFinite(c) && c > 0 && c < 1 ? c : null;
   };
@@ -885,7 +922,7 @@ export function summarize(history) {
   const settledAll = history.filter((h) => h.status === 'won' || h.status === 'lost' || h.status === 'push');
   const graded = settledAll.filter(inRecord);
   // botd: the banker of the day, recorded briefly (19-20 Oct) before it was retired; kept out of every list.
-  const outside = settledAll.filter((h) => !['multi', 'safe', 'model', 'best', 'two', 'edge', 'probe', 'botd'].includes(h.type) && !inRecord(h));
+  const outside = settledAll.filter((h) => !['multi', 'safe', 'model', 'best', 'two', 'edge', 'probe', 'botd', 'pprop'].includes(h.type) && !inRecord(h));
   // The lists the site shows today (Best bets and Value bets): the headline record. Everything else
   // is either a slip (its own record) or retired (kept below, with its final record).
   const isLive = (h) => (h.type === 'best' && !oldBest(h)) || h.type === 'edge' || h.type === 'short';
@@ -926,6 +963,9 @@ export function summarize(history) {
     since: Number.isFinite(firstAt) ? firstAt : null, all: stat(graded), multi: stat(multis), byTarget: MULTI_TARGETS.map((t) => ({ key: `${t}x`, target: t, ...stat(multis.filter((m) => m.target === t && boardSlip(m))), slips: slipsOf([t]).filter(boardSlip).slice(0, 12) })),
     mega: { ...stat(multis.filter((m) => m.target >= 100 && boardSlip(m))), slips: slipsOf([100, 1000]).filter(boardSlip).slice(0, 12) },
     short: stat(settledAll.filter((h) => h.type === 'short')),
+    // Props vs Pinnacle (2026.12.9 on): the test list's own record, with its price against Pinnacle's
+    // closing fair odds (vsFair) where it was saved.
+    pprop: (() => { const l = settledAll.filter((h) => h.type === 'pprop'), f = l.filter((h) => h.closeFair > 0); return { ...stat(l), pending: history.filter((h) => h.type === 'pprop' && h.status === 'pending').length, fairN: f.length, vsFair: f.length ? f.reduce((s, h) => s + h.odds * h.closeFair - 1, 0) / f.length : null }; })(),
     // Best bets as shown since 5 Nov: the strict list and the shortlist together.
     board: stat(settledAll.filter((h) => (h.type === 'best' && !oldBest(h)) || h.type === 'short')),
     potd: { ...stat(multis.filter((m) => m.target === 'potd')), slips: slipsOf(['potd']).slice(0, 14) },

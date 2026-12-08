@@ -134,7 +134,7 @@ jobs:
             git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           fi
           git config user.name "atlas-bot" && git config user.email "atlas-bot@users.noreply.github.com"
-          mkdir -p state && for f in odds-extra.json stake.json; do [ -f "../dist/pages/data/$f" ] && cp "../dist/pages/data/$f" state/; done
+          mkdir -p state && for f in odds-extra.json stake.json pinprops.json; do [ -f "../dist/pages/data/$f" ] && cp "../dist/pages/data/$f" state/; done
           for f in picks.json audit.json snapshot.json changes.json alert-state.json odds state; do [ -e "$f" ] && git add "$f"; done
           git commit -qm "Track record $(date -u +%FT%TZ)" || exit 0
           git push -q origin HEAD:track-record
