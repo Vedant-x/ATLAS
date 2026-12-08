@@ -1,5 +1,4 @@
-# One-off probe (not for merging): does the OddsPapi key get Stake's player props?
-# Prints flags and counts only, never the key or account details.
+# One-off probe (not for merging): do the free props feeds answer from GitHub's runners? No keys used.
 name: oddspapi-probe
 on:
   push:
@@ -15,32 +14,22 @@ jobs:
         with:
           node-version: 22
       - name: Probe
-        env:
-          KEY: ${{ secrets.ODDS_PAPI_API_KEY || secrets.ODDSPAPI_KEY }}
         run: |
           cat > probe.mjs <<'JS'
-          const key = process.env.KEY;
-          if (!key) { console.log('NO KEY in secrets'); process.exit(0); }
-          const base = 'https://api.oddspapi.io/v4';
-          const get = async (p) => { const r = await fetch(`${base}${p}${p.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(key)}`); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, j, t: t.slice(0, 200).replaceAll(key, '***') }; };
-          // Probe 3b (2 requests, 2 s apart: the NHL read was rate-limited when sent straight after the NBA one): ~4h before tip-off, which player props does Stake price for the NBA (132) and NHL (234)?
-          const m = await get('/markets');
-          console.log('markets HTTP', m.status, Array.isArray(m.j) ? `${m.j.length} markets` : m.t);
-          const byId = new Map((Array.isArray(m.j) ? m.j : []).map((x) => [String(x.marketId), x]));
-          for (const [label, tid] of [['NHL', 234]]) {
-            await new Promise((r) => setTimeout(r, 2000));
-            const o = await get(`/odds-by-tournaments?tournamentIds=${tid}&bookmaker=stake&oddsFormat=decimal`);
-            console.log(`${label} odds HTTP`, o.status, Array.isArray(o.j) ? `${o.j.length} fixtures` : o.t);
-            if (!Array.isArray(o.j)) continue;
-            let markets = 0; const per = {};
-            for (const f of o.j) for (const [id, mk] of Object.entries(f.bookmakerOdds?.stake?.markets || {})) {
-              markets++;
-              const pl = Object.values(mk.outcomes || {}).flatMap((oc) => Object.entries(oc.players || {}).filter(([pk]) => pk !== '0').map(([, p]) => p));
-              if (pl.length) { const k = byId.get(id)?.marketName || `market ${id}`; (per[k] ||= { games: new Set(), prices: 0, eg: `${pl[0].playerName} @ ${pl[0].price}` }); per[k].games.add(f.fixtureId); per[k].prices += pl.length; }
-            }
-            const starts = o.j.map((f) => f.startTime || f.trueStartTime).filter(Boolean).sort();
-            console.log(`Stake ${label}: ${o.j.length} games (first start ${starts[0] || '?'}), ${markets} markets; kinds priced per player: ${Object.keys(per).length}`);
-            for (const [k, v] of Object.entries(per).sort((a, b) => b[1].prices - a[1].prices)) console.log(`   ${k}: ${v.games.size} games, ${v.prices} prices, e.g. ${v.eg}`);
+          const UA = { 'user-agent': 'Mozilla/5.0 (ATLAS build)' };
+          const get = async (u) => { try { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(15000) }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { s: r.status, j, t: t.slice(0, 150) }; } catch (e) { return { s: 'ERR ' + e.message }; } };
+          const P = 'https://guest.api.arcadia.pinnacle.com/0.1/leagues';
+          for (const [lab, id] of [['NBA', 487], ['NHL', 1456], ['NFL', 889], ['MLB', 246]]) {
+            const mu = await get(`${P}/${id}/matchups`), mk = await get(`${P}/${id}/markets/straight`);
+            const props = Array.isArray(mu.j) ? mu.j.filter((m) => /Player Props/i.test(m.special?.category || '')) : [];
+            const priced = Array.isArray(mk.j) ? props.filter((m) => mk.j.some((k) => k.matchupId === m.id)).length : 0;
+            console.log(`Pinnacle ${lab}: matchups HTTP ${mu.s}, markets HTTP ${mk.s}; player props ${props.length}, priced ${priced}${mu.j ? '' : ' ' + mu.t}`);
           }
+          const K = 'https://eu-offering-api.kambicdn.com/offering/v2018/ub';
+          const lv = await get(`${K}/listView/basketball/nba.json?lang=en_GB&market=GB`);
+          const ev = lv.j?.events?.[0]?.event?.id;
+          const bo = ev ? await get(`${K}/betoffer/event/${ev}.json?lang=en_GB&market=GB`) : { s: 'no event' };
+          const pl = (bo.j?.betOffers || []).filter((b) => /by the player/i.test(b.criterion?.label || '')).length;
+          console.log(`Kambi NBA: list HTTP ${lv.s}, events ${lv.j?.events?.length ?? 0}; one game's offers HTTP ${bo.s}, player offers ${pl}`);
           JS
           node probe.mjs
