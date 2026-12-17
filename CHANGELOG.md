@@ -3,6 +3,12 @@
 The site has no versions: every merge to `main` is live within one build (about 20 minutes). This is
 what changed, week by week. Reasons and reversals are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Week of 14 December 2026
+
+- **No more alert emails (17 Dec):** the build no longer opens or comments on a GitHub issue about data
+  problems (each one emailed the owner). Lasting problems are still logged in the build and shown in
+  the data health report.
+
 ## Week of 7 December 2026
 
 - **Picks wait for the market (model 2026.12.7):** a Best-bets single is published only once its

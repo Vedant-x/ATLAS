@@ -1,4 +1,5 @@
 // Data alert: one GitHub issue for data problems that last, closed once the data is healthy again.
+// Switched off by default (ALERT_ISSUES, below): the streaks are still counted and logged.
 // A feed that times out once (bo3.gg, F1, KHL…) recovers by the next build ten minutes later, so a
 // problem must be present in PERSIST builds in a row before it alerts. Each alert is one email: the
 // issue mentions the owner (no separate assignment email), a comment only when a new lasting problem
@@ -33,6 +34,13 @@ module.exports = async ({ github, context, core }, file = 'track/alert-state.jso
   const { state, lasting } = step(prev, problems);
   try { fs.writeFileSync(file, JSON.stringify(state)); } catch (e) { core.info(`alert state not saved: ${e.message}`); }
   for (const p of problems) core.info(`problem (${state.counts[keyOf(p)]}/${PERSIST} builds): ${p}`);
+  // Off unless ALERT_ISSUES is 'on' (17 Dec 2026, the owner's request): every issue, comment and
+  // mention emailed them, 30 comments on one issue in nine days. Lasting problems stay in this step's
+  // log and on the site's data health report; nothing is opened, commented on or emailed.
+  if (process.env.ALERT_ISSUES !== 'on') {
+    if (lasting.length) core.info(`lasting (no issue: alerts off): ${lasting.join(' · ')}`);
+    return;
+  }
 
   const { owner, repo } = context.repo;
   const label = 'data-alert';
