@@ -96,8 +96,8 @@ jobs:
       - name: Update change timeline
         continue-on-error: true
         run: node scripts/changes.mjs track dist/pages/data/index.json dist/pages/data/changes.json
-      # Data alert: a GitHub issue mentioning the owner (GitHub emails them) for problems that last 3
-      # builds in a row, closed when data recovers. One-off feed timeouts never email.
+      # Data alert: problems that last 3 builds in a row are logged here. The GitHub issue that
+      # mentioned the owner (and emailed them) is off since 17 Dec 2026; ALERT_ISSUES: 'on' brings it back.
       - name: Data alert
         id: alert
         uses: actions/github-script@v8

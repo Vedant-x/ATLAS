@@ -24,7 +24,9 @@ function fakeGitHub() {
   return { github: { rest }, issues, mails };
 }
 
-async function runBuilds(sequence) {
+async function runBuilds(sequence, { on = true } = {}) {
+  const was = process.env.ALERT_ISSUES;
+  if (on) process.env.ALERT_ISSUES = 'on'; else delete process.env.ALERT_ISSUES;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alert-'));
   const cwd = process.cwd();
   process.chdir(dir);
@@ -38,11 +40,19 @@ async function runBuilds(sequence) {
       fs.writeFileSync('dist/pages/data/health.json', JSON.stringify(Array.isArray(problems) ? { problems, espnGames: 600 } : { espnGames: 600, ...problems }));
       await alert({ github: gh.github, context, core });
     }
-  } finally { process.chdir(cwd); }
+  } finally { process.chdir(cwd); if (was === undefined) delete process.env.ALERT_ISSUES; else process.env.ALERT_ISSUES = was; }
   return gh;
 }
 
 const F1 = (m) => `Formula 1 data failed: ${m}`;
+
+// Off by default since 17 Dec 2026 (the owner asked for no more GitHub emails): a problem that lasts
+// still never opens, comments on or mentions anything.
+test('issue alerts are off unless ALERT_ISSUES is on: a lasting problem sends nothing', async () => {
+  const gh = await runBuilds([['KHL feed failed: x'], ['KHL feed failed: x'], ['KHL feed failed: x'], ['KHL feed failed: x', F1('fetch failed')], [F1('fetch failed')], [F1('fetch failed')], [F1('fetch failed')]], { on: false });
+  assert.deepEqual(gh.mails, []);
+  assert.deepEqual(gh.issues, []);
+});
 
 test('a one-off feed timeout never emails', async () => {
   const gh = await runBuilds([[], [F1('The operation was aborted')], [], ['KHL feed failed: fetch failed'], [], [F1('fetch failed')], []]);

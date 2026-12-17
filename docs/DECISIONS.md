@@ -3,6 +3,16 @@
 What was decided, why, and what it replaced. Anything that reverses an earlier decision says so here
 first, with the evidence. A change that flips a decision without an entry here should not merge.
 
+## 2026-12-17 · No more data-alert issues (they emailed the owner)
+
+- **Decided:** the data alert (scripts/alert.cjs) no longer opens, reopens or comments on a GitHub
+  issue, and no longer mentions the owner, unless `ALERT_ISSUES` is set to `on` in pages.yml. It still
+  counts each problem's streak and logs the lasting ones in the build's "Data alert" step; the site's
+  data health report is unchanged. Issue #130 is closed.
+- **Why:** the owner asked to stop GitHub's emails. Every issue, comment and mention was one: issue
+  #130 gathered 30 comments in nine days.
+- **Replaces:** 2026-10 "one GitHub issue mentioning the owner for problems that last 3 builds".
+
 ## 2026-12-08 · Props judged against Pinnacle; a props test list beside the frozen model
 
 - **Decided:**
